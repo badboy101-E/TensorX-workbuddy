@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Gateway · 登录</title>
+  <link rel="stylesheet" href="/web/shared/css/monochrome.css" />
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+    }
+
+    .auth-container {
+      width: 100%;
+      max-width: 400px;
+      padding: 2rem 1.5rem;
+    }
+
+    .auth-logo {
+      text-align: center;
+      margin-bottom: 3rem;
+    }
+
+    .auth-logo h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+
+    .auth-logo p {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .auth-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 2rem;
+    }
+
+    .auth-tab {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      font-size: 0.95rem;
+      font-weight: 400;
+      color: var(--text-subtle);
+      text-align: center;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      transition: all var(--transition);
+      letter-spacing: -0.01em;
+    }
+
+    .auth-tab:hover { color: var(--text); }
+
+    .auth-tab.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .auth-form {
+      display: none;
+    }
+
+    .auth-form.active {
+      display: block;
+      animation: fadeInUp 0.4s ease both;
+    }
+
+    .auth-error {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 1rem;
+      font-size: 0.85rem;
+      color: #dc2626;
+      margin-bottom: 1.25rem;
+      display: none;
+    }
+
+    .auth-error.visible {
+      display: block;
+      animation: fadeIn 0.3s ease both;
+    }
+
+    .auth-success {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 1rem;
+      font-size: 0.85rem;
+      color: #16a34a;
+      margin-bottom: 1.25rem;
+      display: none;
+    }
+
+    .auth-success.visible {
+      display: block;
+      animation: fadeIn 0.3s ease both;
+    }
+
+    .auth-footer {
+      text-align: center;
+      margin-top: 2rem;
+      font-size: 0.82rem;
+      color: var(--text-subtle);
+    }
+
+    .auth-footer a {
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="auth-container reveal">
+    <div class="auth-logo">
+      <h1>API Gateway</h1>
+      <p>API 中转站 · 让 AI 触手可及</p>
+    </div>
+
+    <div class="auth-tabs">
+      <div class="auth-tab active" onclick="switchTab('login')">登录</div>
+      <div class="auth-tab" onclick="switchTab('register')">注册</div>
+    </div>
+
+    <!-- 登录表单 -->
+    <form class="auth-form active" id="loginForm" onsubmit="handleLogin(event)">
+      <div class="auth-error" id="loginError"></div>
+
+      <div class="form-group">
+        <label class="label">用户名</label>
+        <input class="input" type="text" id="loginUsername" placeholder="请输入用户名" required autocomplete="username" />
+      </div>
+
+      <div class="form-group">
+        <label class="label">密码</label>
+        <input class="input" type="password" id="loginPassword" placeholder="请输入密码" required autocomplete="current-password" />
+      </div>
+
+      <button class="btn btn-primary" style="width:100%; margin-top:0.5rem;" type="submit">
+        登录
+      </button>
+    </form>
+
+    <!-- 注册表单 -->
+    <form class="auth-form" id="registerForm" onsubmit="handleRegister(event)">
+      <div class="auth-error" id="registerError"></div>
+      <div class="auth-success" id="registerSuccess"></div>
+
+      <div class="form-group">
+        <label class="label">用户名</label>
+        <input class="input" type="text" id="registerUsername" placeholder="请输入用户名" required autocomplete="username" />
+      </div>
+
+      <div class="form-group">
+        <label class="label">邮箱</label>
+        <input class="input" type="email" id="registerEmail" placeholder="you@example.com" required autocomplete="email" />
+      </div>
+
+      <div class="form-group">
+        <label class="label">密码</label>
+        <input class="input" type="password" id="registerPassword" placeholder="请输入密码（至少 6 位）" required autocomplete="new-password" minlength="6" />
+      </div>
+
+      <button class="btn btn-primary" style="width:100%; margin-top:0.5rem;" type="submit">
+        注册
+      </button>
+    </form>
+  </div>
+
+  <script src="/web/shared/js/api.js"></script>
+  <script src="/web/shared/js/auth.js"></script>
+  <script>
+    // 如果已登录，跳转仪表盘
+    if (auth.isAuthenticated()) {
+      window.location.href = '/web/user/dashboard.html';
+    }
+
+    // 切换登录/注册标签
+    function switchTab(tab) {
+      document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
+
+      if (tab === 'login') {
+        document.querySelectorAll('.auth-tab')[0].classList.add('active');
+        document.getElementById('loginForm').classList.add('active');
+      } else {
+        document.querySelectorAll('.auth-tab')[1].classList.add('active');
+        document.getElementById('registerForm').classList.add('active');
+      }
+    }
+
+    // 处理登录
+    async function handleLogin(e) {
+      e.preventDefault();
+
+      const username = document.getElementById('loginUsername').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const errorEl = document.getElementById('loginError');
+
+      errorEl.classList.remove('visible');
+
+      try {
+        const data = await api.post('/api/v1/auth/login', { username, password });
+
+        // 保存 token 和用户信息
+        auth.setToken(data.token);
+        auth.setUser(data.user);
+
+        // 跳转仪表盘
+        window.location.href = '/web/user/dashboard.html';
+      } catch (err) {
+        errorEl.textContent = err.message || '登录失败，请重试';
+        errorEl.classList.add('visible');
+      }
+    }
+
+    // 处理注册
+    async function handleRegister(e) {
+      e.preventDefault();
+
+      const username = document.getElementById('registerUsername').value.trim();
+      const email = document.getElementById('registerEmail').value.trim();
+      const password = document.getElementById('registerPassword').value;
+      const errorEl = document.getElementById('registerError');
+      const successEl = document.getElementById('registerSuccess');
+
+      errorEl.classList.remove('visible');
+      successEl.classList.remove('visible');
+
+      if (password.length < 6) {
+        errorEl.textContent = '密码长度至少 6 位';
+        errorEl.classList.add('visible');
+        return;
+      }
+
+      try {
+        const data = await api.post('/api/v1/auth/register', { username, email, password });
+
+        // 显示成功信息，切换到登录标签
+        successEl.textContent = '注册成功！请登录您的账号。';
+        successEl.classList.add('visible');
+        errorEl.classList.remove('visible');
+
+        // 清空表单
+        document.getElementById('registerForm').reset();
+
+        // 自动切换到登录标签
+        setTimeout(() => switchTab('login'), 1000);
+      } catch (err) {
+        errorEl.textContent = err.message || '注册失败，请重试';
+        errorEl.classList.add('visible');
+      }
+    }
+  </script>
+</body>
+</html>

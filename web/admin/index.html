@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>管理员登录 · API Gateway</title>
+  <link rel="stylesheet" href="/web/shared/css/monochrome.css" />
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+    }
+
+    .login-container {
+      width: 100%;
+      max-width: 400px;
+      padding: 2rem 1.5rem;
+    }
+
+    .login-logo {
+      text-align: center;
+      margin-bottom: 3rem;
+    }
+
+    .login-logo h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+
+    .login-logo p {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .login-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 2rem;
+      animation: scaleIn 0.4s ease both;
+    }
+
+    .login-error {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      border-radius: var(--radius-sm);
+      padding: 0.75rem 1rem;
+      font-size: 0.85rem;
+      color: #dc2626;
+      margin-bottom: 1.25rem;
+      display: none;
+    }
+
+    .login-error.visible {
+      display: block;
+      animation: fadeIn 0.3s ease both;
+    }
+
+    .login-footer {
+      text-align: center;
+      margin-top: 1.5rem;
+      font-size: 0.82rem;
+      color: var(--text-subtle);
+    }
+
+    .login-footer a {
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="login-container reveal">
+    <div class="login-logo">
+      <h1>管理员登录</h1>
+      <p>API Gateway 管理后台</p>
+    </div>
+
+    <div class="login-card">
+      <div class="login-error" id="loginError"></div>
+
+      <form onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label class="label">用户名</label>
+          <input class="input" type="text" id="username" placeholder="请输入管理员用户名" required autocomplete="username" />
+        </div>
+
+        <div class="form-group">
+          <label class="label">密码</label>
+          <input class="input" type="password" id="password" placeholder="请输入密码" required autocomplete="current-password" />
+        </div>
+
+        <button class="btn btn-primary" style="width:100%; margin-top:0.5rem;" type="submit">
+          登录
+        </button>
+      </form>
+    </div>
+
+    <div class="login-footer">
+      <a href="/web/user/index.html">← 返回用户端</a>
+    </div>
+  </div>
+
+  <script src="/web/shared/js/api.js"></script>
+  <script src="/web/shared/js/auth.js"></script>
+  <script>
+    // 如果已登录且是管理员，跳转管理后台
+    if (auth.isAuthenticated() && auth.isAdmin()) {
+      window.location.href = '/web/admin/dashboard.html';
+    }
+
+    // 处理登录
+    async function handleLogin(e) {
+      e.preventDefault();
+
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const errorEl = document.getElementById('loginError');
+
+      errorEl.classList.remove('visible');
+
+      try {
+        const data = await api.post('/api/v1/auth/login', { username, password });
+
+        // 检查是否是管理员
+        const user = data.user;
+        if (!user || (user.role !== 1 && !user.is_admin)) {
+          errorEl.textContent = '您不是管理员，无法访问管理后台';
+          errorEl.classList.add('visible');
+          return;
+        }
+
+        // 保存 token 和用户信息
+        auth.setToken(data.token);
+        auth.setUser(user);
+
+        // 跳转管理后台
+        window.location.href = '/web/admin/dashboard.html';
+      } catch (err) {
+        errorEl.textContent = err.message || '登录失败，请重试';
+        errorEl.classList.add('visible');
+      }
+    }
+
+    // Scroll reveal
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          e.target.classList.add('visible');
+          observer.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.08 });
+    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+  </script>
+</body>
+</html>

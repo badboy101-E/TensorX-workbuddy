@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>仪表盘 · API Gateway</title>
+  <link rel="stylesheet" href="/web/shared/css/monochrome.css" />
+  <style>
+    body {
+      padding-top: 60px; /* 给固定导航栏留空间 */
+      background: var(--bg);
+    }
+
+    .navbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .user-menu {
+      position: relative;
+      cursor: pointer;
+    }
+
+    .user-menu-dropdown {
+      position: absolute;
+      top: calc(100% + 0.75rem);
+      right: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      min-width: 180px;
+      padding: 0.5rem;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-8px);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .user-menu-dropdown.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    .user-menu-item {
+      display: block;
+      padding: 0.6rem 0.85rem;
+      font-size: 0.88rem;
+      border-radius: var(--radius-sm);
+      transition: background var(--transition);
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .user-menu-item:hover {
+      background: var(--accent-light);
+    }
+
+    .user-menu-item.danger {
+      color: #dc2626;
+    }
+
+    .welcome-section {
+      padding: 3rem 0 2rem;
+      text-align: center;
+    }
+
+    .welcome-section h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+
+    .welcome-section p {
+      font-size: 1rem;
+      color: var(--text-muted);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: var(--sp-section);
+    }
+
+    @media (max-width: 900px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 500px) {
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1.5rem;
+      transition: box-shadow var(--transition);
+    }
+
+    .stat-card:hover { box-shadow: var(--shadow-md); }
+
+    .stat-card-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-subtle);
+      margin-bottom: 0.5rem;
+    }
+
+    .quick-actions {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: var(--sp-section);
+      flex-wrap: wrap;
+    }
+
+    .tokens-section {
+      margin-bottom: var(--sp-section);
+    }
+
+    .tokens-section .section-title {
+      margin-bottom: 1rem;
+    }
+
+    .token-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+      transition: box-shadow var(--transition);
+    }
+
+    .token-card:hover { box-shadow: var(--shadow-md); }
+
+    .token-info {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .token-name {
+      font-weight: 600;
+      font-size: 0.95rem;
+      letter-spacing: -0.01em;
+    }
+
+    .token-key {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      letter-spacing: 0.02em;
+    }
+
+    .token-quota {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .empty-tokens {
+      text-align: center;
+      padding: 3rem 1rem;
+      color: var(--text-subtle);
+    }
+
+    .empty-tokens .btn {
+      margin-top: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <div class="navbar-brand">API Gateway</div>
+    <div class="navbar-actions">
+      <a class="navbar-link" href="/web/user/tokens.html">API Keys</a>
+      <a class="navbar-link" href="/web/user/usage.html">用量统计</a>
+      <div class="user-menu" id="userMenu" onclick="toggleUserMenu()">
+        <div class="avatar" id="userAvatar">?</div>
+        <div class="user-menu-dropdown" id="userMenuDropdown">
+          <div class="user-menu-item" id="userNameDisplay" style="cursor:default; font-weight:600;"></div>
+          <div class="user-menu-item" style="cursor:default; font-size:0.82rem; color:var(--text-subtle);" id="userEmailDisplay"></div>
+          <div style="height:1px; background:var(--border); margin:0.35rem 0;"></div>
+          <div class="user-menu-item danger" onclick="handleLogout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container">
+    <!-- 欢迎区域 -->
+    <div class="welcome-section reveal">
+      <h1 id="welcomeTitle">欢迎回来</h1>
+      <p>管理您的 API Keys，查看用量统计</p>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="stats-grid reveal">
+      <div class="stat-card">
+        <div class="stat-card-label">账户余额</div>
+        <div class="stat-value" id="statBalance">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-label">API Keys</div>
+        <div class="stat-value" id="statTokens">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-label">本月请求</div>
+        <div class="stat-value" id="statRequests">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-label">本月消费</div>
+        <div class="stat-value" id="statCost">--</div>
+      </div>
+    </div>
+
+    <!-- 快速操作 -->
+    <div class="quick-actions reveal">
+      <a class="btn btn-primary" href="/web/user/tokens.html">创建 API Key</a>
+      <a class="btn btn-secondary" href="/web/user/usage.html">查看用量</a>
+    </div>
+
+    <!-- 最近的 API Keys -->
+    <div class="tokens-section reveal">
+      <div class="section-title">最近的 API Keys</div>
+      <div id="tokensList">
+        <div class="empty-tokens" id="emptyTokens">
+          <p>暂无 API Key</p>
+          <a class="btn btn-primary btn-sm" href="/web/user/tokens.html">立即创建</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    API Gateway · API 中转站
+  </footer>
+
+  <script src="/web/shared/js/api.js"></script>
+  <script src="/web/shared/js/auth.js"></script>
+  <script>
+    // 检查登录状态
+    auth.redirectIfNotAuth('/web/user/index.html');
+
+    // 全局变量
+    let currentUser = null;
+
+    // 初始化
+    async function init() {
+      try {
+        // 获取用户信息
+        const data = await api.get('/api/v1/auth/me');
+        currentUser = data.user;
+        auth.setUser(currentUser);
+
+        // 更新 UI
+        updateUserUI();
+        updateStats();
+        loadTokens();
+      } catch (err) {
+        console.error('初始化失败:', err);
+        auth.logout('/web/user/index.html');
+      }
+    }
+
+    // 更新用户 UI
+    function updateUserUI() {
+      if (!currentUser) return;
+
+      // 头像
+      const avatar = document.getElementById('userAvatar');
+      avatar.textContent = currentUser.username.charAt(0).toUpperCase();
+
+      // 欢迎标题
+      document.getElementById('welcomeTitle').textContent = `欢迎回来，${currentUser.username}`;
+
+      // 菜单中的用户信息
+      document.getElementById('userNameDisplay').textContent = currentUser.username;
+      document.getElementById('userEmailDisplay').textContent = currentUser.email || '';
+    }
+
+    // 更新统计
+    function updateStats() {
+      if (!currentUser) return;
+
+      // 余额
+      const balance = currentUser.quota || 0;
+      document.getElementById('statBalance').textContent = formatQuota(balance);
+
+      // 其他统计（需要从 API 获取，这里先用占位）
+      document.getElementById('statTokens').textContent = '--';
+      document.getElementById('statRequests').textContent = '--';
+      document.getElementById('statCost').textContent = '--';
+    }
+
+    // 加载 API Keys
+    async function loadTokens() {
+      try {
+        const data = await api.get('/api/v1/tokens');
+        const tokens = data.tokens || [];
+
+        // 更新统计
+        document.getElementById('statTokens').textContent = tokens.length;
+
+        // 渲染列表（只显示最近 3 个）
+        renderTokens(tokens.slice(0, 3));
+      } catch (err) {
+        console.error('加载 API Keys 失败:', err);
+      }
+    }
+
+    // 渲染 API Keys
+    function renderTokens(tokens) {
+      const container = document.getElementById('tokensList');
+      const emptyEl = document.getElementById('emptyTokens');
+
+      if (tokens.length === 0) {
+        emptyEl.style.display = 'block';
+        return;
+      }
+
+      emptyEl.style.display = 'none';
+
+      const html = tokens.map(token => `
+        <div class="token-card">
+          <div class="token-info">
+            <div>
+              <div class="token-name">${escapeHtml(token.name || '未命名')}</div>
+              <div class="token-key">${escapeHtml(maskToken(token.key))}</div>
+            </div>
+          </div>
+          <div class="token-quota">
+            ${formatQuota(token.remain_quota || 0)}
+          </div>
+        </div>
+      `).join('');
+
+      container.innerHTML = html + container.innerHTML;
+    }
+
+    // 切换用户菜单
+    function toggleUserMenu() {
+      const dropdown = document.getElementById('userMenuDropdown');
+      dropdown.classList.toggle('active');
+    }
+
+    // 点击其他地方关闭菜单
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('userMenu');
+      const dropdown = document.getElementById('userMenuDropdown');
+      if (!menu.contains(e.target)) {
+        dropdown.classList.remove('active');
+      }
+    });
+
+    // 退出登录
+    function handleLogout() {
+      auth.logout('/web/user/index.html');
+    }
+
+    // 工具函数
+    function formatQuota(quota) {
+      if (quota >= 1000000) {
+        return (quota / 1000000).toFixed(1) + 'M';
+      }
+      if (quota >= 1000) {
+        return (quota / 1000).toFixed(1) + 'K';
+      }
+      return quota.toString();
+    }
+
+    function maskToken(token) {
+      if (!token || token.length < 12) return token;
+      return token.slice(0, 6) + '....' + token.slice(-4);
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // 启动
+    init();
+
+    // Scroll reveal
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          e.target.classList.add('visible');
+          observer.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+
+    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+  </script>
+</body>
+</html>

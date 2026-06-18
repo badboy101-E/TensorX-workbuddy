@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>用量统计 · API Gateway</title>
+  <link rel="stylesheet" href="/web/shared/css/monochrome.css" />
+  <style>
+    body {
+      padding-top: 60px;
+      background: var(--bg);
+    }
+
+    .page-header {
+      padding: 3rem 0 2rem;
+    }
+
+    .page-header h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+
+    .page-header p {
+      font-size: 1rem;
+      color: var(--text-muted);
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .time-range-selector {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-bottom: var(--sp-section);
+    }
+
+    @media (max-width: 900px) {
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1.5rem;
+      transition: box-shadow var(--transition);
+    }
+
+    .stat-card:hover { box-shadow: var(--shadow-md); }
+
+    .stat-card-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-subtle);
+      margin-bottom: 0.5rem;
+    }
+
+    .chart-section {
+      margin-bottom: var(--sp-section);
+    }
+
+    .chart-container {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1.5rem;
+      min-height: 300px;
+    }
+
+    .bar-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      height: 250px;
+      padding-top: 1rem;
+    }
+
+    .bar-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .bar {
+      width: 100%;
+      max-width: 40px;
+      background: var(--accent);
+      border-radius: 4px 4px 0 0;
+      transition: height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+      cursor: pointer;
+    }
+
+    .bar:hover {
+      opacity: 0.8;
+    }
+
+    .bar-label {
+      font-size: 0.72rem;
+      color: var(--text-subtle);
+      margin-top: 0.5rem;
+      text-align: center;
+    }
+
+    .bar-value {
+      position: absolute;
+      top: -1.5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .bar:hover .bar-value {
+      opacity: 1;
+    }
+
+    .logs-table-wrap {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 1.5rem;
+    }
+  </style>
+</head>
+<body>
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <div class="navbar-brand">API Gateway</div>
+    <div class="navbar-actions">
+      <a class="navbar-link" href="/web/user/dashboard.html">概览</a>
+      <a class="navbar-link active" href="/web/user/usage.html">用量</a>
+      <a class="navbar-link" href="/web/user/tokens.html">API Keys</a>
+      <div class="user-menu" onclick="toggleUserMenu()">
+        <div class="avatar" id="userAvatar">?</div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="page-header reveal">
+      <h1>用量统计</h1>
+      <p>查看您的 API 调用记录和消费统计</p>
+    </div>
+
+    <!-- 时间范围选择器 -->
+    <div class="toolbar reveal">
+      <div class="time-range-selector">
+        <button class="btn btn-pearl btn-sm active" onclick="changeTimeRange(7)">最近 7 天</button>
+        <button class="btn btn-pearl btn-sm" onclick="changeTimeRange(30)">最近 30 天</button>
+        <button class="btn btn-pearl btn-sm" onclick="changeTimeRange(90)">最近 90 天</button>
+      </div>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="stats-grid reveal">
+      <div class="stat-card">
+        <div class="stat-card-label">总请求数</div>
+        <div class="stat-value" id="statTotalRequests">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-label">总消费额度</div>
+        <div class="stat-value" id="statTotalCost">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-label">平均 Token 消耗</div>
+        <div class="stat-value" id="statAvgTokens">--</div>
+      </div>
+    </div>
+
+    <!-- 用量趋势图 -->
+    <div class="chart-section reveal">
+      <div class="section-title">用量趋势</div>
+      <div class="chart-container">
+        <div class="bar-chart" id="barChart">
+          <!-- 动态加载 -->
+        </div>
+      </div>
+    </div>
+
+    <!-- 详细日志 -->
+    <div class="reveal">
+      <div class="section-title">调用记录</div>
+      <div class="logs-table-wrap">
+        <table class="tbl" id="logsTable">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>模型</th>
+              <th>Prompt Tokens</th>
+              <th>Completion Tokens</th>
+              <th>消费额度</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="logsBody">
+            <!-- 动态加载 -->
+          </tbody>
+        </table>
+        <div class="empty-state" id="emptyState" style="display:none;">
+          <div class="empty-state-icon">📊</div>
+          <div class="empty-state-text">暂无调用记录</div>
+        </div>
+      </div>
+
+      <!-- 分页 -->
+      <div class="pagination" id="pagination">
+        <!-- 动态加载 -->
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    API Gateway · API 中转站
+  </footer>
+
+  <script src="/web/shared/js/api.js"></script>
+  <script src="/web/shared/js/auth.js"></script>
+  <script>
+    auth.redirectIfNotAuth('/web/user/index.html');
+
+    let currentTimeRange = 7;
+    let currentPage = 1;
+    const pageSize = 20;
+
+    // 初始化
+    async function init() {
+      await loadStats();
+      await loadChartData();
+      await loadLogs();
+      initScrollReveal();
+    }
+
+    // 加载统计
+    async function loadStats() {
+      try {
+        // 获取日志统计（复用管理员 API，但只查自己的）
+        const data = await api.get('/api/v1/logs?page=1&page_size=1');
+        
+        // 这里需要从后端获取统计数据，暂时用占位
+        // TODO: 后端需要添加 GET /api/v1/stats 端点
+        document.getElementById('statTotalRequests').textContent = '--';
+        document.getElementById('statTotalCost').textContent = '--';
+        document.getElementById('statAvgTokens').textContent = '--';
+      } catch (err) {
+        console.error('加载统计失败:', err);
+      }
+    }
+
+    // 切换时间范围
+    function changeTimeRange(days) {
+      currentTimeRange = days;
+      
+      // 更新按钮状态
+      document.querySelectorAll('.time-range-selector .btn').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      event.target.classList.add('active');
+
+      // 重新加载数据
+      loadStats();
+      loadChartData();
+      loadLogs();
+    }
+
+    // 加载图表数据
+    async function loadChartData() {
+      try {
+        // TODO: 后端需要添加 GET /api/v1/stats/daily 端点
+        // 这里用模拟数据展示图表
+        const mockData = generateMockChartData(currentTimeRange);
+        renderBarChart(mockData);
+      } catch (err) {
+        console.error('加载图表数据失败:', err);
+      }
+    }
+
+    // 渲染柱状图
+    function renderBarChart(data) {
+      const chart = document.getElementById('barChart');
+      if (data.length === 0) {
+        chart.innerHTML = '<div style="display:flex; align-items:center; justify-content:center; height:100%; color:var(--text-subtle);">暂无数据</div>';
+        return;
+      }
+
+      const maxValue = Math.max(...data.map(d => d.value));
+
+      chart.innerHTML = data.map(d => {
+        const height = maxValue > 0 ? (d.value / maxValue * 100) : 0;
+        return `
+          <div class="bar-group">
+            <div class="bar" style="height: ${height}%;">
+              <div class="bar-value">${d.value}</div>
+            </div>
+            <div class="bar-label">${d.label}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 生成模拟图表数据
+    function generateMockChartData(days) {
+      const data = [];
+      for (let i = days - 1; i >= 0; i--) {
+        const date = new Date();
+        date.setDate(date.getDate() - i);
+        data.push({
+          label: `${date.getMonth() + 1}/${date.getDate()}`,
+          value: Math.floor(Math.random() * 1000),
+        });
+      }
+      return data;
+    }
+
+    // 加载日志
+    async function loadLogs() {
+      try {
+        const data = await api.get(`/api/v1/logs?page=${currentPage}&page_size=${pageSize}`);
+        const logs = data.logs || [];
+        const total = data.total || 0;
+
+        renderLogs(logs);
+        renderPagination(total);
+      } catch (err) {
+        console.error('加载日志失败:', err);
+      }
+    }
+
+    // 渲染日志
+    function renderLogs(logs) {
+      const tbody = document.getElementById('logsBody');
+      const empty = document.getElementById('emptyState');
+
+      if (logs.length === 0) {
+        tbody.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+      }
+
+      empty.style.display = 'none';
+
+      tbody.innerHTML = logs.map(log => `
+        <tr>
+          <td style="font-size:0.82rem; color:var(--text-muted);">
+            ${formatDate(log.created_time)}
+          </td>
+          <td style="font-weight:600;">${escapeHtml(log.model || '--')}</td>
+          <td>${log.prompt_tokens || 0}</td>
+          <td>${log.completion_tokens || 0}</td>
+          <td>${formatQuota(log.quota || 0)}</td>
+          <td>
+            <span class="badge ${log.status === 1 ? 'badge-dark' : 'badge-outline'}">
+              ${log.status === 1 ? '成功' : '失败'}
+            </span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // 渲染分页
+    function renderPagination(total) {
+      const pagination = document.getElementById('pagination');
+      const totalPages = Math.ceil(total / pageSize);
+
+      if (totalPages <= 1) {
+        pagination.innerHTML = '';
+        return;
+      }
+
+      let html = '';
+
+      // 上一页
+      if (currentPage > 1) {
+        html += `<button class="btn btn-ghost btn-sm" onclick="goToPage(${currentPage - 1})">← 上一页</button>`;
+      }
+
+      // 页码
+      html += `<span style="font-size:0.85rem; color:var(--text-muted);">${currentPage} / ${totalPages}</span>`;
+
+      // 下一页
+      if (currentPage < totalPages) {
+        html += `<button class="btn btn-ghost btn-sm" onclick="goToPage(${currentPage + 1})">下一页 →</button>`;
+      }
+
+      pagination.innerHTML = html;
+    }
+
+    // 跳转页码
+    function goToPage(page) {
+      currentPage = page;
+      loadLogs();
+    }
+
+    // 切换用户菜单
+    function toggleUserMenu() {
+      const dropdown = document.querySelector('.user-menu-dropdown');
+      if (dropdown) dropdown.classList.toggle('active');
+    }
+
+    // 退出登录
+    function handleLogout() {
+      auth.logout('/web/user/index.html');
+    }
+
+    // 工具函数
+    function formatQuota(quota) {
+      if (quota >= 1000000) return (quota / 1000000).toFixed(1) + 'M';
+      if (quota >= 1000) return (quota / 1000).toFixed(1) + 'K';
+      return quota.toString();
+    }
+
+    function formatDate(timestamp) {
+      if (!timestamp) return '--';
+      const d = new Date(timestamp * 1000);
+      return d.toLocaleString('zh-CN');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function initScrollReveal() {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add('visible');
+            observer.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+    }
+
+    // 启动
+    init();
+  </script>
+</body>
+</html>

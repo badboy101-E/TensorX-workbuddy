@@ -1,0 +1,30 @@
+# 二进制文件
+api-gateway
+api-gateway-new
+*.exe
+
+# 数据库文件
+*.db
+*.db-journal
+
+# 日志文件
+*.log
+*.tmp
+
+# Go 相关
+vendor/
+# go.sum  # 可选：如果保留 go.sum，可以删除这一行
+
+# 环境变量
+config.env
+.env
+
+# IDE 配置
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 临时文件
+*.tar.gz
+*.zip

@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>管理后台 · API Gateway</title>
+  <link rel="stylesheet" href="/web/shared/css/monochrome.css" />
+  <style>
+    body {
+      padding-top: 60px;
+      background: var(--bg);
+    }
+
+    /* 侧边栏 */
+    .admin-layout {
+      display: flex;
+      min-height: calc(100vh - 60px);
+    }
+
+    .sidebar {
+      width: 240px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 2rem 0;
+      flex-shrink: 0;
+      position: fixed;
+      top: 60px;
+      left: 0;
+      bottom: 0;
+      overflow-y: auto;
+    }
+
+    .sidebar-brand {
+      padding: 0 1.5rem 2rem;
+      font-size: 1.1rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      padding: 0 0.75rem;
+    }
+
+    .sidebar-link {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.65rem 1rem;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      transition: all var(--transition);
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .sidebar-link:hover {
+      background: var(--accent-light);
+      color: var(--text);
+    }
+
+    .sidebar-link.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .sidebar-section {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-subtle);
+      padding: 1.5rem 1rem 0.5rem;
+    }
+
+    /* 主内容区 */
+    .main-content {
+      flex: 1;
+      margin-left: 240px;
+      padding: 2rem;
+      max-width: 1200px;
+    }
+
+    .page-header {
+      margin-bottom: 2rem;
+    }
+
+    .page-header h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+
+    .page-header p {
+      font-size: 1rem;
+      color: var(--text-muted);
+    }
+
+    /* 统计卡片 */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-bottom: var(--sp-section);
+    }
+
+    @media (max-width: 1024px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .sidebar { display: none; }
+      .main-content { margin-left: 0; }
+    }
+
+    @media (max-width: 640px) {
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1.5rem;
+      transition: box-shadow var(--transition);
+    }
+
+    .stat-card:hover { box-shadow: var(--shadow-md); }
+
+    .stat-card-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-subtle);
+      margin-bottom: 0.5rem;
+    }
+
+    /* 最近活动表格 */
+    .recent-section {
+      margin-bottom: var(--sp-section);
+    }
+
+    .view-all-link {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+
+    .view-all-link:hover { color: var(--text); }
+  </style>
+</head>
+<body>
+  <!-- 顶部导航栏 -->
+  <nav class="navbar">
+    <div class="navbar-brand">API Gateway</div>
+    <div class="navbar-actions">
+      <div class="user-menu" onclick="toggleUserMenu()">
+        <div class="avatar" id="userAvatar">A</div>
+        <div class="user-menu-dropdown" id="userMenuDropdown">
+          <div class="user-menu-item" style="cursor:default; font-weight:600;" id="userNameDisplay">管理员</div>
+          <div style="height:1px; background:var(--border); margin:0.35rem 0;"></div>
+          <div class="user-menu-item" onclick="window.location.href='/web/user/dashboard.html'">切换到用户端</div>
+          <div class="user-menu-item danger" onclick="handleLogout()">退出登录</div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="admin-layout">
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">API Gateway</div>
+      <nav class="sidebar-nav">
+        <div class="sidebar-section">概览</div>
+        <a class="sidebar-link active" href="/web/admin/dashboard.html">仪表盘</a>
+
+        <div class="sidebar-section">管理</div>
+        <a class="sidebar-link" href="/web/admin/users.html">用户管理</a>
+        <a class="sidebar-link" href="/web/admin/channels.html">渠道管理</a>
+
+        <div class="sidebar-section">数据</div>
+        <a class="sidebar-link" href="/web/admin/logs.html">日志查询</a>
+      </nav>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <div class="page-header reveal">
+        <h1>仪表盘</h1>
+        <p>系统概览和关键指标</p>
+      </div>
+
+      <!-- 统计卡片 -->
+      <div class="stats-grid reveal">
+        <div class="stat-card">
+          <div class="stat-card-label">总用户数</div>
+          <div class="stat-value" id="statTotalUsers">--</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-label">活跃渠道</div>
+          <div class="stat-value" id="statActiveChannels">--</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-label">今日请求</div>
+          <div class="stat-value" id="statTodayRequests">--</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-label">总消费额度</div>
+          <div class="stat-value" id="statTotalCost">--</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-label">平均响应时间</div>
+          <div class="stat-value" id="statAvgResponse">--</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-label">错误率</div>
+          <div class="stat-value" id="statErrorRate">--</div>
+        </div>
+      </div>
+
+      <!-- 最近注册用户 -->
+      <div class="recent-section reveal">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+          <div class="section-title" style="margin-bottom:0;">最近注册用户</div>
+          <a class="view-all-link" href="/web/admin/users.html">查看全部 →</a>
+        </div>
+        <div class="tokens-table-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>用户名</th>
+                <th>邮箱</th>
+                <th>余额</th>
+                <th>注册时间</th>
+              </tr>
+            </thead>
+            <tbody id="recentUsersBody">
+              <!-- 动态加载 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 最近渠道状态 -->
+      <div class="recent-section reveal">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+          <div class="section-title" style="margin-bottom:0;">渠道状态</div>
+          <a class="view-all-link" href="/web/admin/channels.html">查看全部 →</a>
+        </div>
+        <div id="channelsGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:1rem;">
+          <!-- 动态加载 -->
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="site-footer" style="margin-left:240px;">
+    API Gateway · 管理后台
+  </footer>
+
+  <script src="/web/shared/js/api.js"></script>
+  <script src="/web/shared/js/auth.js"></script>
+  <script>
+    // 检查管理员权限
+    auth.redirectIfNotAdmin('/web/admin/index.html');
+
+    let currentUser = null;
+
+    // 初始化
+    async function init() {
+      try {
+        const data = await api.get('/api/v1/auth/me');
+        currentUser = data.user;
+        auth.setUser(currentUser);
+
+        // 更新 UI
+        updateUserUI();
+        loadStats();
+        loadRecentUsers();
+        loadChannels();
+      } catch (err) {
+        console.error('初始化失败:', err);
+        auth.logout('/web/admin/index.html');
+      }
+    }
+
+    // 更新用户 UI
+    function updateUserUI() {
+      if (!currentUser) return;
+      const avatar = document.getElementById('userAvatar');
+      avatar.textContent = (currentUser.username || 'A').charAt(0).toUpperCase();
+      document.getElementById('userNameDisplay').textContent = currentUser.username || '管理员';
+    }
+
+    // 加载统计
+    async function loadStats() {
+      try {
+        // 获取用户统计
+        const usersData = await api.get('/api/v1/admin/users');
+        const users = usersData.users || [];
+        document.getElementById('statTotalUsers').textContent = users.length;
+
+        // 获取渠道统计
+        const channelsData = await api.get('/api/v1/admin/channels');
+        const channels = channelsData.channels || [];
+        const activeChannels = channels.filter(c => c.status === 1).length;
+        document.getElementById('statActiveChannels').textContent = activeChannels;
+
+        // 其他统计（需要后端实现统计 API）
+        document.getElementById('statTodayRequests').textContent = '--';
+        document.getElementById('statTotalCost').textContent = '--';
+        document.getElementById('statAvgResponse').textContent = '--';
+        document.getElementById('statErrorRate').textContent = '--';
+      } catch (err) {
+        console.error('加载统计失败:', err);
+      }
+    }
+
+    // 加载最近注册用户
+    async function loadRecentUsers() {
+      try {
+        const data = await api.get('/api/v1/admin/users');
+        const users = (data.users || []).slice(0, 5);
+
+        const tbody = document.getElementById('recentUsersBody');
+        tbody.innerHTML = users.map(user => `
+          <tr>
+            <td style="font-weight:600;">${escapeHtml(user.username || '--')}</td>
+            <td style="color:var(--text-muted);">${escapeHtml(user.email || '--')}</td>
+            <td>${formatQuota(user.quota || 0)}</td>
+            <td style="font-size:0.82rem; color:var(--text-muted);">
+              ${formatDate(user.created_time)}
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error('加载用户失败:', err);
+      }
+    }
+
+    // 加载渠道
+    async function loadChannels() {
+      try {
+        const data = await api.get('/api/v1/admin/channels');
+        const channels = (data.channels || []).slice(0, 6);
+
+        const grid = document.getElementById('channelsGrid');
+        grid.innerHTML = channels.map(channel => `
+          <div class="stat-card" style="padding:1.25rem;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.75rem;">
+              <div>
+                <div style="font-weight:600; font-size:0.95rem; letter-spacing:-0.01em;">${escapeHtml(channel.name || '未命名')}</div>
+                <div style="font-size:0.82rem; color:var(--text-muted); margin-top:0.25rem;">${escapeHtml(channel.type || '--')}</div>
+              </div>
+              <span class="badge ${channel.status === 1 ? 'badge-dark' : 'badge-outline'}">
+                ${channel.status === 1 ? '活跃' : '禁用'}
+              </span>
+            </div>
+            <div style="font-size:0.82rem; color:var(--text-muted);">
+              优先级: ${channel.priority || 0} · 权重: ${channel.weight || 0}
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        console.error('加载渠道失败:', err);
+      }
+    }
+
+    // 切换用户菜单
+    function toggleUserMenu() {
+      const dropdown = document.getElementById('userMenuDropdown');
+      dropdown.classList.toggle('active');
+    }
+
+    // 退出登录
+    function handleLogout() {
+      auth.logout('/web/admin/index.html');
+    }
+
+    // 工具函数
+    function formatQuota(quota) {
+      if (quota >= 1000000) return (quota / 1000000).toFixed(1) + 'M';
+      if (quota >= 1000) return (quota / 1000).toFixed(1) + 'K';
+      return quota.toString();
+    }
+
+    function formatDate(timestamp) {
+      if (!timestamp) return '--';
+      const d = new Date(timestamp * 1000);
+      return d.toLocaleDateString('zh-CN');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // 点击其他地方关闭菜单
+    document.addEventListener('click', (e) => {
+      const menu = document.querySelector('.user-menu');
+      const dropdown = document.getElementById('userMenuDropdown');
+      if (menu && !menu.contains(e.target)) {
+        dropdown.classList.remove('active');
+      }
+    });
+
+    // Scroll reveal
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          e.target.classList.add('visible');
+          observer.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+
+    // 启动
+    init();
+  </script>
+</body>
+</html>

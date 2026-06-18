@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>渠道管理 · API Gateway</title>
+  <link rel="stylesheet" href="/web/shared/css/monochrome.css" />
+  <style>
+    body {
+      padding-top: 60px;
+      background: var(--bg);
+    }
+
+    .admin-layout {
+      display: flex;
+      min-height: calc(100vh - 60px);
+    }
+
+    .sidebar {
+      width: 240px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 2rem 0;
+      flex-shrink: 0;
+      position: fixed;
+      top: 60px;
+      left: 0;
+      bottom: 0;
+      overflow-y: auto;
+    }
+
+    .sidebar-link {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.65rem 1rem;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      transition: all var(--transition);
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .sidebar-link:hover {
+      background: var(--accent-light);
+      color: var(--text);
+    }
+
+    .sidebar-link.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .main-content {
+      flex: 1;
+      margin-left: 240px;
+      padding: 2rem;
+    }
+
+    .page-header {
+      margin-bottom: 2rem;
+    }
+
+    .page-header h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+
+    .page-header p {
+      font-size: 1rem;
+      color: var(--text-muted);
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1;
+      max-width: 320px;
+    }
+
+    .search-box input {
+      padding-left: 2.5rem;
+    }
+
+    /* 渠道卡片网格 */
+    .channels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1rem;
+    }
+
+    .channel-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1.5rem;
+      transition: box-shadow var(--transition);
+    }
+
+    .channel-card:hover {
+      box-shadow: var(--shadow-md);
+    }
+
+    .channel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 1rem;
+    }
+
+    .channel-name {
+      font-weight: 600;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+
+    .channel-type {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 0.25rem;
+    }
+
+    .channel-body {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 1rem;
+    }
+
+    .channel-meta {
+      display: flex;
+      gap: 1rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+
+    .channel-actions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    /* 创建/编辑弹窗表单 */
+    .form-group {
+      margin-bottom: 1.1rem;
+    }
+
+    .form-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .form-row > div {
+      flex: 1;
+    }
+
+    textarea.input.code {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 1024px) {
+      .sidebar { display: none; }
+      .main-content { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部导航栏 -->
+  <nav class="navbar">
+    <div class="navbar-brand">API Gateway</div>
+    <div class="navbar-actions">
+      <div class="user-menu" onclick="toggleUserMenu()">
+        <div class="avatar" id="userAvatar">A</div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="admin-layout">
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+      <nav class="sidebar-nav">
+        <div class="sidebar-section">概览</div>
+        <a class="sidebar-link" href="/web/admin/dashboard.html">仪表盘</a>
+
+        <div class="sidebar-section">管理</div>
+        <a class="sidebar-link" href="/web/admin/users.html">用户管理</a>
+        <a class="sidebar-link active" href="/web/admin/channels.html">渠道管理</a>
+
+        <div class="sidebar-section">数据</div>
+        <a class="sidebar-link" href="/web/admin/logs.html">日志查询</a>
+      </nav>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <div class="page-header reveal">
+        <h1>渠道管理</h1>
+        <p>配置和管理 API 转发渠道</p>
+      </div>
+
+      <!-- 工具栏 -->
+      <div class="toolbar reveal">
+        <div class="search-box">
+          <input class="input" type="text" placeholder="搜索渠道名称..." id="searchInput" oninput="filterChannels()" />
+        </div>
+        <button class="btn btn-primary" onclick="openCreateModal()">
+          创建渠道
+        </button>
+      </div>
+
+      <!-- 渠道卡片网格 -->
+      <div class="channels-grid reveal" id="channelsGrid">
+        <!-- 动态加载 -->
+      </div>
+
+      <div class="empty-state" id="emptyState" style="display:none;">
+        <div class="empty-state-icon">🔌</div>
+        <div class="empty-state-text">暂无渠道<br/>点击「创建渠道」添加第一个渠道</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 创建/编辑弹窗 -->
+  <div class="modal-overlay" id="channelModal">
+    <div class="modal" style="max-width:560px;">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle">创建渠道</div>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="channelId" />
+
+        <div class="form-group">
+          <label class="label">渠道名称</label>
+          <input class="input" type="text" id="channelName" placeholder="例如：火山方舟-主线" />
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label class="label">渠道类型</label>
+            <div class="select-wrap">
+              <select id="channelType">
+                <option value="volcengine">火山方舟</option>
+                <option value="openai">OpenAI</option>
+                <option value="claude">Claude</option>
+                <option value="gemini">Gemini</option>
+                <option value="custom">自定义</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="label">状态</label>
+            <div class="select-wrap">
+              <select id="channelStatus">
+                <option value="1">启用</option>
+                <option value="0">禁用</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="label">API Base URL</label>
+          <input class="input" type="text" id="channelBaseURL" placeholder="https://ark.cn-beijing.volces.com" />
+        </div>
+
+        <div class="form-group">
+          <label class="label">API Key / Secret</label>
+          <input class="input" type="password" id="channelKey" placeholder="API 密钥" />
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label class="label">优先级（数字越大优先级越高）</label>
+            <input class="input" type="number" id="channelPriority" placeholder="0" min="0" />
+          </div>
+          <div>
+            <label class="label">权重（负载均衡用）</label>
+            <input class="input" type="number" id="channelWeight" placeholder="0" min="0" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="label">模型映射（JSON 格式）</label>
+          <textarea class="input code" id="channelModelMapping" rows="4" placeholder='{"gpt-3.5-turbo": "ep-xxxxx"}'></textarea>
+        </div>
+
+        <div class="form-group">
+          <label class="label">支持模型（逗号分隔）</label>
+          <input class="input" type="text" id="channelModels" placeholder="gpt-3.5-turbo, gpt-4o" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+        <button class="btn btn-primary" onclick="handleSaveChannel()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer" style="margin-left:240px;">
+    API Gateway · 管理后台
+  </footer>
+
+  <script src="/web/shared/js/api.js"></script>
+  <script src="/web/shared/js/auth.js"></script>
+  <script>
+    auth.redirectIfNotAdmin('/web/admin/index.html');
+
+    let allChannels = [];
+    let editingChannelId = null;
+
+    // 初始化
+    async function init() {
+      await loadChannels();
+      initScrollReveal();
+    }
+
+    // 加载渠道
+    async function loadChannels() {
+      try {
+        const data = await api.get('/api/v1/admin/channels');
+        allChannels = data.channels || [];
+        renderChannels(allChannels);
+      } catch (err) {
+        console.error('加载失败:', err);
+        showError('加载渠道列表失败');
+      }
+    }
+
+    // 渲染渠道卡片
+    function renderChannels(channels) {
+      const grid = document.getElementById('channelsGrid');
+      const empty = document.getElementById('emptyState');
+
+      if (channels.length === 0) {
+        grid.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+      }
+
+      empty.style.display = 'none';
+
+      grid.innerHTML = channels.map(channel => `
+        <div class="channel-card">
+          <div class="channel-header">
+            <div>
+              <div class="channel-name">${escapeHtml(channel.name || '未命名')}</div>
+              <div class="channel-type">${escapeHtml(channel.type || '--')}</div>
+            </div>
+            <span class="badge ${channel.status === 1 ? 'badge-dark' : 'badge-outline'}">
+              ${channel.status === 1 ? '启用' : '禁用'}
+            </span>
+          </div>
+          <div class="channel-body">
+            <div style="margin-bottom:0.5rem;">
+              <strong>Base URL:</strong><br/>
+              <span style="font-family:monospace; font-size:0.82rem; word-break:break-all;">
+                ${escapeHtml(channel.base_url || '--')}
+              </span>
+            </div>
+            <div>
+              <strong>模型映射:</strong><br/>
+              <pre style="background:var(--accent-light); padding:0.5rem; border-radius:var(--radius-sm); font-size:0.78rem; overflow-x:auto; margin-top:0.25rem;">${escapeHtml(JSON.stringify(channel.model_mapping || {}, null, 2))}</pre>
+            </div>
+          </div>
+          <div class="channel-meta">
+            <span>优先级: ${channel.priority || 0}</span>
+            <span>权重: ${channel.weight || 0}</span>
+          </div>
+          <div class="channel-actions">
+            <span class="btn btn-ghost btn-sm" onclick="openEditModal(${channel.id})">编辑</span>
+            <span class="btn btn-danger btn-sm" onclick="handleDeleteChannel(${channel.id}, '${escapeJs(channel.name)}')">删除</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // 筛选渠道
+    function filterChannels() {
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+      if (!keyword) {
+        renderChannels(allChannels);
+        return;
+      }
+      const filtered = allChannels.filter(c =>
+        (c.name || '').toLowerCase().includes(keyword) ||
+        (c.type || '').toLowerCase().includes(keyword)
+      );
+      renderChannels(filtered);
+    }
+
+    // 打开创建弹窗
+    function openCreateModal() {
+      editingChannelId = null;
+      document.getElementById('modalTitle').textContent = '创建渠道';
+      document.getElementById('channelId').value = '';
+      document.getElementById('channelName').value = '';
+      document.getElementById('channelType').value = 'volcengine';
+      document.getElementById('channelStatus').value = '1';
+      document.getElementById('channelBaseURL').value = '';
+      document.getElementById('channelKey').value = '';
+      document.getElementById('channelPriority').value = '0';
+      document.getElementById('channelWeight').value = '0';
+      document.getElementById('channelModelMapping').value = '';
+      document.getElementById('channelModels').value = '';
+      document.getElementById('channelModal').classList.add('active');
+    }
+
+    // 打开编辑弹窗
+    function openEditModal(id) {
+      const channel = allChannels.find(c => c.id === id);
+      if (!channel) return;
+
+      editingChannelId = id;
+      document.getElementById('modalTitle').textContent = '编辑渠道';
+      document.getElementById('channelId').value = id;
+      document.getElementById('channelName').value = channel.name || '';
+      document.getElementById('channelType').value = channel.type || 'volcengine';
+      document.getElementById('channelStatus').value = channel.status || '1';
+      document.getElementById('channelBaseURL').value = channel.base_url || '';
+      document.getElementById('channelKey').value = ''; // 不回显密钥
+      document.getElementById('channelPriority').value = channel.priority || 0;
+      document.getElementById('channelWeight').value = channel.weight || 0;
+      document.getElementById('channelModelMapping').value = JSON.stringify(channel.model_mapping || {}, null, 2);
+      document.getElementById('channelModels').value = (channel.models || []).join(', ');
+      document.getElementById('channelModal').classList.add('active');
+    }
+
+    // 关闭弹窗
+    function closeModal() {
+      document.getElementById('channelModal').classList.remove('active');
+      editingChannelId = null;
+    }
+
+    // 保存渠道
+    async function handleSaveChannel() {
+      const name = document.getElementById('channelName').value.trim();
+      const type = document.getElementById('channelType').value;
+      const status = parseInt(document.getElementById('channelStatus').value);
+      const baseURL = document.getElementById('channelBaseURL').value.trim();
+      const key = document.getElementById('channelKey').value.trim();
+      const priority = parseInt(document.getElementById('channelPriority').value) || 0;
+      const weight = parseInt(document.getElementById('channelWeight').value) || 0;
+      const modelMappingStr = document.getElementById('channelModelMapping').value.trim();
+      const modelsStr = document.getElementById('channelModels').value.trim();
+
+      if (!name) {
+        showError('请输入渠道名称');
+        return;
+      }
+
+      let modelMapping = {};
+      if (modelMappingStr) {
+        try {
+          modelMapping = JSON.parse(modelMappingStr);
+        } catch {
+          showError('模型映射 JSON 格式错误');
+          return;
+        }
+      }
+
+      const channelData = {
+        name,
+        type,
+        status,
+        base_url: baseURL,
+        priority,
+        weight,
+        model_mapping: modelMapping,
+        models: modelsStr ? modelsStr.split(',').map(m => m.trim()) : [],
+      };
+
+      // 如果输入了新密钥，则更新
+      if (key) {
+        channelData.key = key;
+      }
+
+      try {
+        if (editingChannelId) {
+          // 编辑
+          await api.put(`/api/v1/admin/channels/${editingChannelId}`, channelData);
+        } else {
+          // 创建（需要包含 key）
+          if (!key) {
+            showError('请填写 API Key');
+            return;
+          }
+          channelData.key = key;
+          await api.post('/api/v1/admin/channels', channelData);
+        }
+
+        closeModal();
+        await loadChannels();
+      } catch (err) {
+        showError(err.message || '保存失败');
+      }
+    }
+
+    // 删除渠道
+    async function handleDeleteChannel(id, name) {
+      if (!confirm(`确定要删除渠道「${name || '未命名'}」吗？`)) return;
+
+      try {
+        await api.del(`/api/v1/admin/channels/${id}`);
+        await loadChannels();
+      } catch (err) {
+        showError(err.message || '删除失败');
+      }
+    }
+
+    // 切换用户菜单
+    function toggleUserMenu() {
+      const dropdown = document.querySelector('.user-menu-dropdown');
+      if (dropdown) dropdown.classList.toggle('active');
+    }
+
+    // 退出登录
+    function handleLogout() {
+      auth.logout('/web/admin/index.html');
+    }
+
+    // 工具函数
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function escapeJs(str) {
+      return str.replace(/'/g, "\\'").replace(/\\/g, "\\\\");
+    }
+
+    function showError(msg) {
+      alert(msg);
+    }
+
+    function initScrollReveal() {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add('visible');
+            observer.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+    }
+
+    // 启动
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Keys · API Gateway</title>
+  <link rel="stylesheet" href="/web/shared/css/monochrome.css" />
+  <style>
+    body {
+      padding-top: 60px;
+      background: var(--bg);
+    }
+
+    .page-header {
+      padding: 3rem 0 2rem;
+    }
+
+    .page-header h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+
+    .page-header p {
+      font-size: 1rem;
+      color: var(--text-muted);
+    }
+
+    .tokens-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1;
+      max-width: 320px;
+    }
+
+    .search-box input {
+      padding-left: 2.5rem;
+    }
+
+    .search-box::before {
+      content: '⌕';
+      position: absolute;
+      left: 0.85rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-subtle);
+      font-size: 0.9rem;
+      pointer-events: none;
+    }
+
+    .tokens-table-wrap {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .token-actions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .token-actions .btn {
+      font-size: 0.82rem;
+      padding: 0.4rem 0.75rem;
+    }
+
+    /* 创建/编辑弹窗表单 */
+    .form-row {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .form-row > div {
+      flex: 1;
+    }
+
+    .quota-input-group {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .quota-input-group .input {
+      flex: 1;
+    }
+
+    .quota-presets {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .quota-preset {
+      font-size: 0.75rem;
+      padding: 0.3rem 0.6rem;
+      border: 1px solid var(--border-lg);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+
+    .quota-preset:hover {
+      background: var(--accent-light);
+      border-color: var(--accent);
+    }
+
+    /* 复制成功提示 */
+    .copy-toast {
+      position: fixed;
+      bottom: 2rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--accent);
+      color: #fff;
+      padding: 0.6rem 1.2rem;
+      border-radius: var(--radius-pill);
+      font-size: 0.85rem;
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 3000;
+    }
+
+    .copy-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <div class="navbar-brand">API Gateway</div>
+    <div class="navbar-actions">
+      <a class="navbar-link" href="/web/user/dashboard.html">概览</a>
+      <a class="navbar-link active" href="/web/user/tokens.html">API Keys</a>
+      <a class="navbar-link" href="/web/user/usage.html">用量</a>
+      <div class="user-menu" onclick="toggleUserMenu()">
+        <div class="avatar" id="userAvatar">?</div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="page-header reveal">
+      <h1>API Keys</h1>
+      <p>管理您的 API 密钥，用于访问 API 服务</p>
+    </div>
+
+    <!-- 工具栏 -->
+    <div class="tokens-toolbar reveal">
+      <div class="search-box">
+        <input class="input" type="text" placeholder="搜索 Key 名称..." id="searchInput" oninput="filterTokens()" />
+      </div>
+      <button class="btn btn-primary" onclick="openCreateModal()">
+        创建 API Key
+      </button>
+    </div>
+
+    <!-- Tokens 表格 -->
+    <div class="tokens-table-wrap reveal">
+      <table class="tbl" id="tokensTable">
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>Key</th>
+            <th>余额</th>
+            <th>状态</th>
+            <th>创建时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="tokensBody">
+          <!-- 动态加载 -->
+        </tbody>
+      </table>
+      <div class="empty-state" id="emptyState" style="display:none;">
+        <div class="empty-state-icon">🔑</div>
+        <div class="empty-state-text">暂无 API Key<br/>点击「创建 API Key」开始使用</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 创建/编辑弹窗 -->
+  <div class="modal-overlay" id="tokenModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle">创建 API Key</div>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="label">名称</label>
+          <input class="input" type="text" id="tokenName" placeholder="我的 API Key" />
+        </div>
+        <div class="form-group">
+          <label class="label">额度（单位：万 tokens）</label>
+          <div class="quota-input-group">
+            <input class="input" type="number" id="tokenQuota" placeholder="0 表示无限制" min="0" step="1" />
+          </div>
+          <div class="quota-presets">
+            <span class="quota-preset" onclick="setQuota(10)">10 万</span>
+            <span class="quota-preset" onclick="setQuota(50)">50 万</span>
+            <span class="quota-preset" onclick="setQuota(100)">100 万</span>
+            <span class="quota-preset" onclick="setQuota(500)">500 万</span>
+            <span class="quota-preset" onclick="setQuota(0)">无限制</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="label">过期天数（0 表示永不过期）</label>
+          <input class="input" type="number" id="tokenExpired" placeholder="0" min="0" step="1" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+        <button class="btn btn-primary" onclick="handleSaveToken()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 复制成功提示 -->
+  <div class="copy-toast" id="copyToast">已复制到剪贴板</div>
+
+  <footer class="site-footer">
+    API Gateway · API 中转站
+  </footer>
+
+  <script src="/web/shared/js/api.js"></script>
+  <script src="/web/shared/js/auth.js"></script>
+  <script>
+    auth.redirectIfNotAuth('/web/user/index.html');
+
+    let allTokens = [];
+    let editingTokenId = null;
+
+    // 初始化
+    async function init() {
+      await loadTokens();
+      initScrollReveal();
+    }
+
+    // 加载 Tokens
+    async function loadTokens() {
+      try {
+        const data = await api.get('/api/v1/tokens');
+        allTokens = data.tokens || [];
+        renderTokens(allTokens);
+      } catch (err) {
+        console.error('加载失败:', err);
+        showError('加载 API Keys 失败');
+      }
+    }
+
+    // 渲染 Tokens
+    function renderTokens(tokens) {
+      const tbody = document.getElementById('tokensBody');
+      const empty = document.getElementById('emptyState');
+
+      if (tokens.length === 0) {
+        tbody.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+      }
+
+      empty.style.display = 'none';
+
+      tbody.innerHTML = tokens.map(token => `
+        <tr>
+          <td style="font-weight:600;">${escapeHtml(token.name || '未命名')}</td>
+          <td>
+            <span style="font-family:monospace; font-size:0.82rem; color:var(--text-muted);">
+              ${escapeHtml(maskToken(token.key))}
+            </span>
+          </td>
+          <td>${token.remain_quota === -1 ? '无限制' : formatQuota(token.remain_quota || 0)}</td>
+          <td>
+            <span class="badge ${token.status === 1 ? 'badge-dark' : 'badge-outline'}">
+              ${token.status === 1 ? '活跃' : '禁用'}
+            </span>
+          </td>
+          <td style="font-size:0.82rem; color:var(--text-muted);">
+            ${formatDate(token.created_time)}
+          </td>
+          <td>
+            <div class="token-actions">
+              <span class="btn btn-ghost btn-sm" onclick="copyToken('${escapeJs(token.key)}')">复制</span>
+              <span class="btn btn-ghost btn-sm" onclick="openEditModal(${token.id})">编辑</span>
+              <span class="btn btn-danger btn-sm" onclick="handleDeleteToken(${token.id}, '${escapeJs(token.name)}')">删除</span>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // 筛选 Tokens
+    function filterTokens() {
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+      if (!keyword) {
+        renderTokens(allTokens);
+        return;
+      }
+      const filtered = allTokens.filter(t =>
+        (t.name || '').toLowerCase().includes(keyword) ||
+        (t.key || '').toLowerCase().includes(keyword)
+      );
+      renderTokens(filtered);
+    }
+
+    // 打开创建弹窗
+    function openCreateModal() {
+      editingTokenId = null;
+      document.getElementById('modalTitle').textContent = '创建 API Key';
+      document.getElementById('tokenName').value = '';
+      document.getElementById('tokenQuota').value = '';
+      document.getElementById('tokenExpired').value = '0';
+      document.getElementById('tokenModal').classList.add('active');
+    }
+
+    // 打开编辑弹窗
+    async function openEditModal(id) {
+      const token = allTokens.find(t => t.id === id);
+      if (!token) return;
+
+      editingTokenId = id;
+      document.getElementById('modalTitle').textContent = '编辑 API Key';
+      document.getElementById('tokenName').value = token.name || '';
+      document.getElementById('tokenQuota').value = token.remain_quota === -1 ? '' : token.remain_quota;
+      document.getElementById('tokenExpired').value = '0';
+      document.getElementById('tokenModal').classList.add('active');
+    }
+
+    // 关闭弹窗
+    function closeModal() {
+      document.getElementById('tokenModal').classList.remove('active');
+      editingTokenId = null;
+    }
+
+    // 保存 Token
+    async function handleSaveToken() {
+      const name = document.getElementById('tokenName').value.trim();
+      const quota = parseInt(document.getElementById('tokenQuota').value) || 0;
+      const expired = parseInt(document.getElementById('tokenExpired').value) || 0;
+
+      if (!name) {
+        showError('请输入名称');
+        return;
+      }
+
+      try {
+        if (editingTokenId) {
+          // 编辑（后端需要实现 PUT /api/v1/tokens/:id）
+          showError('编辑功能待实现');
+        } else {
+          // 创建
+          const data = await api.post('/api/v1/tokens', {
+            name,
+            remain_quota: quota,
+            expired_days: expired,
+          });
+
+          // 显示完整 Key（只显示一次）
+          if (data.token && data.token.key) {
+            await showNewTokenModal(data.token.key);
+          }
+        }
+
+        closeModal();
+        await loadTokens();
+      } catch (err) {
+        showError(err.message || '保存失败');
+      }
+    }
+
+    // 显示新创建的 Key（只显示一次）
+    function showNewTokenModal(key) {
+      return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.innerHTML = `
+          <div class="modal">
+            <div class="modal-header">
+              <div class="modal-title">API Key 已创建</div>
+            </div>
+            <div class="modal-body">
+              <p style="font-size:0.88rem; color:var(--text-muted); margin-bottom:1rem;">
+                请立即保存您的 API Key，它只显示一次：
+              </p>
+              <div style="background:var(--accent-light); padding:0.85rem 1rem; border-radius:var(--radius-sm); font-family:monospace; font-size:0.85rem; word-break:break-all; letter-spacing:0.02em;">
+                ${escapeHtml(key)}
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button class="btn btn-secondary" onclick="copyToken('${escapeJs(key)}'); this.textContent='已复制'; setTimeout(()=>this.textContent='复制', 2000);">复制</button>
+              <button class="btn btn-primary" onclick="this.closest('.modal-overlay').remove();">完成</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(overlay);
+        resolve();
+      });
+    }
+
+    // 删除 Token
+    async function handleDeleteToken(id, name) {
+      if (!confirm(`确定要删除「${name || '未命名'}」吗？`)) return;
+
+      try {
+        await api.del(`/api/v1/tokens/${id}`);
+        await loadTokens();
+      } catch (err) {
+        showError(err.message || '删除失败');
+      }
+    }
+
+    // 复制 Token
+    function copyToken(key) {
+      navigator.clipboard.writeText(key).then(() => {
+        const toast = document.getElementById('copyToast');
+        toast.classList.add('visible');
+        setTimeout(() => toast.classList.remove('visible'), 2000);
+      });
+    }
+
+    // 设置额度预设
+    function setQuota(value) {
+      document.getElementById('tokenQuota').value = value || '';
+    }
+
+    // 工具函数
+    function formatQuota(quota) {
+      if (quota >= 1000000) return (quota / 1000000).toFixed(1) + 'M';
+      if (quota >= 1000) return (quota / 1000).toFixed(1) + 'K';
+      return quota.toString();
+    }
+
+    function maskToken(token) {
+      if (!token || token.length < 12) return token;
+      return token.slice(0, 6) + '....' + token.slice(-4);
+    }
+
+    function formatDate(timestamp) {
+      if (!timestamp) return '--';
+      const d = new Date(timestamp * 1000);
+      return d.toLocaleDateString('zh-CN');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function escapeJs(str) {
+      return str.replace(/'/g, "\\'").replace(/\\/g, "\\\\");
+    }
+
+    function showError(msg) {
+      alert(msg); // 简化：用 alert，实际应该用 toast 组件
+    }
+
+    function initScrollReveal() {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add('visible');
+            observer.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+    }
+
+    // 启动
+    init();
+  </script>
+</body>
+</html>

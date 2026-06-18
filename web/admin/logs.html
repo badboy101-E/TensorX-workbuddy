@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日志查询 · API Gateway</title>
+  <link rel="stylesheet" href="/web/shared/css/monochrome.css" />
+  <style>
+    body {
+      padding-top: 60px;
+      background: var(--bg);
+    }
+
+    .admin-layout {
+      display: flex;
+      min-height: calc(100vh - 60px);
+    }
+
+    .sidebar {
+      width: 240px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 2rem 0;
+      flex-shrink: 0;
+      position: fixed;
+      top: 60px;
+      left: 0;
+      bottom: 0;
+      overflow-y: auto;
+    }
+
+    .sidebar-link {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.65rem 1rem;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      transition: all var(--transition);
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .sidebar-link:hover {
+      background: var(--accent-light);
+      color: var(--text);
+    }
+
+    .sidebar-link.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .main-content {
+      flex: 1;
+      margin-left: 240px;
+      padding: 2rem;
+    }
+
+    .page-header {
+      margin-bottom: 2rem;
+    }
+
+    .page-header h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 0.5rem;
+    }
+
+    .page-header p {
+      font-size: 1rem;
+      color: var(--text-muted);
+    }
+
+    .filter-card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .filter-actions {
+      display: flex;
+      gap: 0.75rem;
+      justify-content: flex-end;
+    }
+
+    .stats-summary {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    @media (max-width: 1024px) {
+      .stats-summary { grid-template-columns: repeat(2, 1fr); }
+      .sidebar { display: none; }
+      .main-content { margin-left: 0; }
+    }
+
+    @media (max-width: 640px) {
+      .stats-summary { grid-template-columns: 1fr; }
+    }
+
+    .stat-item {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 1rem 1.25rem;
+    }
+
+    .stat-item-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-subtle);
+      margin-bottom: 0.35rem;
+    }
+
+    .stat-item-value {
+      font-size: 1.4rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .logs-table-wrap {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 1.5rem;
+    }
+
+    .status-success {
+      color: #16a34a;
+    }
+
+    .status-failed {
+      color: #dc2626;
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部导航栏 -->
+  <nav class="navbar">
+    <div class="navbar-brand">API Gateway</div>
+    <div class="navbar-actions">
+      <div class="user-menu" onclick="toggleUserMenu()">
+        <div class="avatar" id="userAvatar">A</div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="admin-layout">
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+      <nav class="sidebar-nav">
+        <div class="sidebar-section">概览</div>
+        <a class="sidebar-link" href="/web/admin/dashboard.html">仪表盘</a>
+
+        <div class="sidebar-section">管理</div>
+        <a class="sidebar-link" href="/web/admin/users.html">用户管理</a>
+        <a class="sidebar-link" href="/web/admin/channels.html">渠道管理</a>
+
+        <div class="sidebar-section">数据</div>
+        <a class="sidebar-link active" href="/web/admin/logs.html">日志查询</a>
+      </nav>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <div class="page-header reveal">
+        <h1>日志查询</h1>
+        <p>查询和分析 API 请求日志</p>
+      </div>
+
+      <!-- 筛选区 -->
+      <div class="filter-card reveal">
+        <div class="filter-grid">
+          <div class="form-group">
+            <label class="label">用户 ID</label>
+            <input class="input" type="text" id="filterUserId" placeholder="输入用户 ID" />
+          </div>
+          <div class="form-group">
+            <label class="label">模型</label>
+            <input class="input" type="text" id="filterModel" placeholder="例如：gpt-4o" />
+          </div>
+          <div class="form-group">
+            <label class="label">开始时间</label>
+            <input class="input" type="datetime-local" id="filterStartTime" />
+          </div>
+          <div class="form-group">
+            <label class="label">结束时间</label>
+            <input class="input" type="datetime-local" id="filterEndTime" />
+          </div>
+        </div>
+        <div class="filter-actions">
+          <button class="btn btn-ghost btn-sm" onclick="resetFilters()">重置</button>
+          <button class="btn btn-primary btn-sm" onclick="applyFilters()">查询</button>
+        </div>
+      </div>
+
+      <!-- 统计摘要 -->
+      <div class="stats-summary reveal">
+        <div class="stat-item">
+          <div class="stat-item-label">总请求</div>
+          <div class="stat-item-value" id="summaryTotal">--</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-item-label">成功</div>
+          <div class="stat-item-value" id="summarySuccess">--</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-item-label">失败</div>
+          <div class="stat-item-value" id="summaryFailed">--</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-item-label">总消费</div>
+          <div class="stat-item-value" id="summaryCost">--</div>
+        </div>
+      </div>
+
+      <!-- 日志表格 -->
+      <div class="logs-table-wrap reveal">
+        <table class="tbl" id="logsTable">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>用户</th>
+              <th>模型</th>
+              <th>Prompt</th>
+              <th>Completion</th>
+              <th>消费</th>
+              <th>IP</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="logsBody">
+            <!-- 动态加载 -->
+          </tbody>
+        </table>
+        <div class="empty-state" id="emptyState" style="display:none;">
+          <div class="empty-state-icon">📋</div>
+          <div class="empty-state-text">暂无日志记录</div>
+        </div>
+      </div>
+
+      <!-- 分页 -->
+      <div class="pagination" id="pagination">
+        <!-- 动态加载 -->
+      </div>
+    </main>
+  </div>
+
+  <footer class="site-footer" style="margin-left:240px;">
+    API Gateway · 管理后台
+  </footer>
+
+  <script src="/web/shared/js/api.js"></script>
+  <script src="/web/shared/js/auth.js"></script>
+  <script>
+    auth.redirectIfNotAdmin('/web/admin/index.html');
+
+    let currentPage = 1;
+    const pageSize = 20;
+    let totalLogs = 0;
+
+    // 初始化
+    async function init() {
+      await loadLogs();
+      initScrollReveal();
+    }
+
+    // 加载日志
+    async function loadLogs() {
+      try {
+        const params = new URLSearchParams();
+
+        // 筛选参数
+        const userId = document.getElementById('filterUserId').value.trim();
+        const model = document.getElementById('filterModel').value.trim();
+        const startTime = document.getElementById('filterStartTime').value;
+        const endTime = document.getElementById('filterEndTime').value;
+
+        if (userId) params.append('user_id', userId);
+        if (model) params.append('model', model);
+        if (startTime) params.append('start_time', startTime);
+        if (endTime) params.append('end_time', endTime);
+
+        params.append('page', currentPage);
+        params.append('page_size', pageSize);
+
+        const data = await api.get(`/api/v1/admin/logs?${params.toString()}`);
+        const logs = data.logs || [];
+        totalLogs = data.total || 0;
+
+        // 更新统计
+        updateSummary(logs);
+
+        // 渲染表格
+        renderLogs(logs);
+
+        // 渲染分页
+        renderPagination();
+      } catch (err) {
+        console.error('加载日志失败:', err);
+        showError('加载日志失败');
+      }
+    }
+
+    // 更新统计摘要
+    function updateSummary(logs) {
+      // 这里应该从后端获取统计数据，暂时用前端计算
+      const total = logs.length;
+      const success = logs.filter(l => l.status === 1).length;
+      const failed = logs.filter(l => l.status === 2).length;
+      const cost = logs.reduce((sum, l) => sum + (l.quota || 0), 0);
+
+      document.getElementById('summaryTotal').textContent = total;
+      document.getElementById('summarySuccess').textContent = success;
+      document.getElementById('summaryFailed').textContent = failed;
+      document.getElementById('summaryCost').textContent = formatQuota(cost);
+    }
+
+    // 渲染日志表格
+    function renderLogs(logs) {
+      const tbody = document.getElementById('logsBody');
+      const empty = document.getElementById('emptyState');
+
+      if (logs.length === 0) {
+        tbody.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+      }
+
+      empty.style.display = 'none';
+
+      tbody.innerHTML = logs.map(log => `
+        <tr>
+          <td style="font-size:0.82rem; color:var(--text-muted); white-space:nowrap;">
+            ${formatDateTime(log.created_time)}
+          </td>
+          <td>
+            <div style="font-weight:600;">${escapeHtml(log.username || '--')}</div>
+            <div style="font-size:0.75rem; color:var(--text-subtle);">ID: ${log.user_id || '--'}</div>
+          </td>
+          <td style="font-size:0.85rem;">${escapeHtml(log.model || '--')}</td>
+          <td style="font-size:0.82rem; text-align:right;">${log.prompt_tokens || 0}</td>
+          <td style="font-size:0.82rem; text-align:right;">${log.completion_tokens || 0}</td>
+          <td style="font-size:0.82rem; text-align:right;">${formatQuota(log.quota || 0)}</td>
+          <td style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(log.ip || '--')}</td>
+          <td>
+            <span class="${log.status === 1 ? 'status-success' : 'status-failed'}">
+              ${log.status === 1 ? '✓ 成功' : '✗ 失败'}
+            </span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // 渲染分页
+    function renderPagination() {
+      const pagination = document.getElementById('pagination');
+      const totalPages = Math.ceil(totalLogs / pageSize);
+
+      if (totalPages <= 1) {
+        pagination.innerHTML = '';
+        return;
+      }
+
+      let html = '';
+
+      // 上一页
+      if (currentPage > 1) {
+        html += `<button class="btn btn-ghost btn-sm" onclick="goToPage(${currentPage - 1})">← 上一页</button>`;
+      }
+
+      // 页码显示
+      html += `<span style="font-size:0.85rem; color:var(--text-muted);">${currentPage} / ${totalPages}</span>`;
+
+      // 下一页
+      if (currentPage < totalPages) {
+        html += `<button class="btn btn-ghost btn-sm" onclick="goToPage(${currentPage + 1})">下一页 →</button>`;
+      }
+
+      pagination.innerHTML = html;
+    }
+
+    // 跳转页码
+    function goToPage(page) {
+      currentPage = page;
+      loadLogs();
+    }
+
+    // 应用筛选
+    function applyFilters() {
+      currentPage = 1;
+      loadLogs();
+    }
+
+    // 重置筛选
+    function resetFilters() {
+      document.getElementById('filterUserId').value = '';
+      document.getElementById('filterModel').value = '';
+      document.getElementById('filterStartTime').value = '';
+      document.getElementById('filterEndTime').value = '';
+      currentPage = 1;
+      loadLogs();
+    }
+
+    // 切换用户菜单
+    function toggleUserMenu() {
+      const dropdown = document.querySelector('.user-menu-dropdown');
+      if (dropdown) dropdown.classList.toggle('active');
+    }
+
+    // 退出登录
+    function handleLogout() {
+      auth.logout('/web/admin/index.html');
+    }
+
+    // 工具函数
+    function formatQuota(quota) {
+      if (quota >= 1000000) return (quota / 1000000).toFixed(1) + 'M';
+      if (quota >= 1000) return (quota / 1000).toFixed(1) + 'K';
+      return quota.toString();
+    }
+
+    function formatDateTime(timestamp) {
+      if (!timestamp) return '--';
+      const d = new Date(timestamp * 1000);
+      return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function showError(msg) {
+      alert(msg);
+    }
+
+    function initScrollReveal() {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add('visible');
+            observer.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+    }
+
+    // 点击其他地方关闭菜单
+    document.addEventListener('click', (e) => {
+      const menu = document.querySelector('.user-menu');
+      const dropdown = document.getElementById('userMenuDropdown');
+      if (menu && !menu.contains(e.target)) {
+        dropdown.classList.remove('active');
+      }
+    });
+
+    // 启动
+    init();
+  </script>
+</body>
+</html>
